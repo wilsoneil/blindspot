@@ -104,7 +104,7 @@ export type PairOutcome =
   | "parentNotInTop" // its broader label isn't near the top, so it couldn't matter
   | "notClearlyWorse" // lift below PAIR_MIN_LIFT
   | "fewPositions" // under PAIR_MIN_PUZZLES puzzles, or PAIR_MIN_OWN_POSITIONS own positions
-  | "anotherPairBetter" // another pair scored higher for the same broader label
+  | "anotherPairBetter" // another pair had a higher lift for the same broader label
   | "pairLimit" // passed, but MAX_PAIRS stronger pairs were already in
   | "outOfTop"; // passed, but still not high enough for the top list
 
@@ -311,6 +311,7 @@ export async function buildProfile(games: ProfileGame[], mistakes: ProfileMistak
   // Pairs: each can replace the broader of its two labels (the one that scores higher).
   const inTop = new Set(all.slice(0, TOP_LIST_SIZE + MAX_PAIRS).map((e) => e.key));
   const bestPairFor = new Map<string, WeaknessEntry>();
+  const liftOf = new Map<string, number>();
   const checks: PairCheck[] = [];
   const evidencedPairs: WeaknessEntry[] = [];
   // The review counts positions for every pair: ask the database for them in parallel, not one by one.
@@ -330,7 +331,11 @@ export async function buildProfile(games: ProfileGame[], mistakes: ProfileMistak
     const parent = scoreOf.get(a)! >= scoreOf.get(b)! ? a : b;
     const expected = (stats.get(a)!.cost * stats.get(b)!.cost) / totalCost;
     const lift = (s.cost + PAIR_PRIOR_COST) / (expected + PAIR_PRIOR_COST);
-    const score = scoreOf.get(parent)! * lift;
+    // A pair is a sharper description of its broader label, not a bigger weakness: it takes
+    // the broader label's score (and place in the list). The lift only decides whether it's
+    // used and which pair wins, so a pair passing its checks can't jump up the list.
+    const score = scoreOf.get(parent)!;
+    liftOf.set(pk, lift);
     evidencedPairs.push(entry(pk, [a, b], s, score));
     const failed: PairOutcome | null =
       !inTop.has(parent) ? "parentNotInTop" : lift < PAIR_MIN_LIFT ? "notClearlyWorse" : null;
@@ -343,14 +348,18 @@ export async function buildProfile(games: ProfileGame[], mistakes: ProfileMistak
       });
     }
     if (failed) continue;
-    if ((bestPairFor.get(parent)?.score ?? 0) >= score) continue;
+    const best = bestPairFor.get(parent);
+    if (best && liftOf.get(best.key)! >= lift) continue;
     if (!enough(await trainingPositions(a, b, s, o))) continue;
     bestPairFor.set(parent, entry(pk, [a, b], s, score));
   }
 
   // The top list: pairs in place of their parents, at most MAX_PAIRS of them.
   const allowedPairs = new Set(
-    [...bestPairFor.values()].sort((x, y) => y.score - x.score).slice(0, MAX_PAIRS).map((p) => p.key),
+    [...bestPairFor.values()]
+      .sort((x, y) => y.score * liftOf.get(y.key)! - x.score * liftOf.get(x.key)! || x.key.localeCompare(y.key))
+      .slice(0, MAX_PAIRS)
+      .map((p) => p.key),
   );
   const top = all
     .map((e) => {
@@ -393,7 +402,7 @@ function settlePairs(
     c.lift = Math.round(c.lift * 100) / 100;
     c.score = Math.round(c.score * 1000) / 1000;
   }
-  return checks.sort((x, y) => y.score - x.score || x.key.localeCompare(y.key));
+  return checks.sort((x, y) => y.score - x.score || y.lift - x.lift || x.key.localeCompare(y.key));
 }
 
 /** How each family fares, to see whether big families (tactics) crowd out small ones. */

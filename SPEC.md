@@ -1,6 +1,6 @@
 # Blindspot — Chess Weakness Trainer Spec
 
-Last updated: 28 Nov 2026 (AI explanations made optional: version 1 is phases 1–4)
+Last updated: 30 Nov 2026 (a pair takes its broader label's score instead of multiplying it)
 
 > **For Claude Code:** this is the product spec for this repository. Build it phase by phase (see "Build phases"), finishing and testing each phase before starting the next. Ask before any step that creates accounts, costs money or needs secrets. Never put keys or passwords in code or commit them; they go in Vercel / GitHub / Supabase settings.
 
@@ -114,7 +114,7 @@ The game score is blended with puzzle performance on the matching theme (solved 
 
 **Combinations:** categories are also scored in pairs, never triples (e.g. "pawn decisions in the transition"). A pair only replaces its broader label when it has at least 8 distinct games of evidence, is clearly worse than the broader label on its own, and has enough to train with: at least 200 matching Lichess puzzles, or at least 25 of the user's own positions when it is trained from their games. At most two of the top five can be pairs; otherwise the broader label is shown.
 
-- **Clearly worse:** the pair's share of the user's mistake cost is at least 1.25 times what its two labels would give if unrelated (pulled towards 1 for small samples). Its score is then the broader label's score times that factor, and it takes the place of whichever of its two labels scores higher.
+- **Clearly worse:** the pair's share of the user's mistake cost is at least 1.25 times what its two labels would give if unrelated (pulled towards 1 for small samples). It takes the place, and the score, of whichever of its two labels scores higher: a pair is a sharper description of that weakness, not a bigger one, so it can't jump up the list when it first qualifies. The factor only decides whether a pair is used and, for the same broader label, which pair (the highest factor); when more than two pairs qualify, the two with the highest broader-label score times factor are shown.
 - **Enough to train with:** Lichess puzzles carrying both labels (at least 200). When either label is positional (no Lichess theme), or the puzzles fall short and either label is also trained from own games (e.g. "defending": no Lichess puzzle is both a long mate and an equality puzzle), the user's own mistakes with both labels are counted instead, since those are the "find the move" positions that would train it, and 25 is enough. Own positions are used once each, so 25 is about three Drill sessions; 200 was out of reach for them (Nov 2026 profile check: 15–43 positions).
 - Two labels from the same family, phase with endgame type, and openings are not paired in v1 (openings are trained by their own Lichess OpeningTags; pairing them with a tactic is a possible later addition).
 
