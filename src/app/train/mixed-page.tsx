@@ -67,7 +67,6 @@ export async function MixedModePage({ mode, tc }: { mode: "rush" | "survival"; t
         engineDefault={ctx.settings.engineOnBoard}
         intro={`${TEXT[mode](ctx.settings)} Puzzles come from all your top weaknesses, mixed with earlier misses that are due for another look.`}
       />
-      {back}
     </section>
   );
 }
