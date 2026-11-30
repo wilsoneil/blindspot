@@ -116,6 +116,17 @@ describe("pairs", () => {
     expect(describeKey("pawnDecisions+phaseTransition")).toBe("Pawn decisions in the transition");
   });
 
+  it("take their broader label's score and place, rather than jumping above it", async () => {
+    const without = await buildProfile(g, m, { ...opts, countPuzzles: async () => 0 }); // pair not shown
+    const p = await buildProfile(g, m, opts);
+    const pair = p.top.find((e) => e.key === "fork:allowed+phaseEndgame")!;
+    const parent = without.top.find((e) => e.key === "fork:allowed" || e.key === "phaseEndgame")!;
+    const i = without.top.findIndex((e) => e.key === parent.key);
+    expect(pair.score).toBe(parent.score);
+    expect(p.top.findIndex((e) => e.key === pair.key)).toBe(i);
+    expect(p.top.map((e) => e.severity)).toEqual(without.top.map((e) => e.severity));
+  });
+
   it("need at least 200 matching puzzles", async () => {
     const p = await buildProfile(g, m, { ...opts, countPuzzles: async () => 150 });
     expect(p.top.some((e) => e.labels.length === 2)).toBe(false);
