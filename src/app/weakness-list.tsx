@@ -61,14 +61,14 @@ export function WeaknessList({ profile, shown, themes = {}, trends = {} }: {
 
 const pct = (x: number) => `${(100 * x).toFixed(1)}%`;
 
-/** One line per weakness: "Puzzles 1642 ↑38 · Games 3.1% ↓" and a sparkline. */
+/** One line per weakness: "Puzzles 1642 ↑38 · Games 3.1% ↓" and a sparkline ("1642?" while provisional). */
 function RowStats({ theme, trend }: { theme?: ThemeRating; trend?: Trend }) {
   if (!theme && !trend) return null;
   return (
     <div className="small muted row-stats">
       {theme?.kind === "rating" && (
         <span>
-          Puzzles <strong className="stat-num">{theme.rating}</strong>
+          Puzzles <strong className="stat-num">{theme.rating}{theme.provisional && <span aria-label=" (provisional)">?</span>}</strong>
           {theme.change !== null && theme.change !== 0 && (
             <span className={theme.change > 0 ? "theme-up" : "theme-down"}> {theme.change > 0 ? "↑" : "↓"}{Math.abs(theme.change)}</span>
           )}
@@ -118,7 +118,8 @@ export function HowToRead({ profile }: { profile: StoredProfile }) {
         </li>
         <li>
           <strong>Puzzles:</strong> your rating on puzzles with this theme (from {MIN_THEME_ATTEMPTS} puzzles), and its change
-          over 30 days. <strong>Positions:</strong> the share of positions from your own games you solved in time.
+          over 30 days. A <strong>?</strong> means it&rsquo;s still provisional: too few puzzles so far, so it could still move a
+          lot; it goes once your results settle it. <strong>Positions:</strong> the share of positions from your own games you solved in time.
         </li>
         <li>
           <strong>Games:</strong> the winning chance these mistakes lose you per game, recent games counting more. It comes

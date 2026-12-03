@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MIN_THEME_ATTEMPTS, themeRating, type ThemeAttempt } from "../src/lib/progress/theme-ratings";
+import { MIN_THEME_ATTEMPTS, PROVISIONAL_RD, themeRating, type ThemeAttempt } from "../src/lib/progress/theme-ratings";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 26, 12);
@@ -34,6 +34,16 @@ describe("theme ratings", () => {
     const r = themeRating("fork:missed", [...old, ...recent], NOW)!;
     expect(r.kind === "rating" && r.change).toBeGreaterThan(0);
     expect(themeRating("fork:missed", recent, NOW)).toMatchObject({ change: null });
+  });
+
+  it("mark a rating provisional until its deviation settles", () => {
+    expect(PROVISIONAL_RD).toBe(110);
+    const mixed = (n: number) => Array.from({ length: n }, (_, i) => puzzle(["fork"], i % 2 === 0));
+    expect(themeRating("fork:missed", mixed(MIN_THEME_ATTEMPTS), NOW)).toMatchObject({ kind: "rating", provisional: true });
+    expect(themeRating("fork:missed", mixed(30), NOW)).toMatchObject({ kind: "rating", provisional: false });
+    // Lopsided results settle more slowly than mixed ones.
+    const allSolved = Array.from({ length: 15 }, () => puzzle(["fork"], true));
+    expect(themeRating("fork:missed", allSolved, NOW)).toMatchObject({ provisional: true });
   });
 
   it("give the share solved for a weakness trained with own positions", () => {

@@ -12,6 +12,8 @@ import { weaknessFromKey } from "../training/sources";
 
 /** First attempts before a theme rating is shown; until then only the count. */
 export const MIN_THEME_ATTEMPTS = 10;
+/** Above this rating deviation a theme rating is provisional, shown with a "?" (as on Lichess). */
+export const PROVISIONAL_RD = 110;
 const CHANGE_DAYS = 30;
 
 export interface ThemeAttempt {
@@ -25,7 +27,11 @@ export interface ThemeAttempt {
 }
 
 export type ThemeRating =
-  | { kind: "rating"; rating: number; attempts: number; /** Over the last 30 days, if rated before then. */ change: number | null }
+  | {
+      kind: "rating"; rating: number; attempts: number;
+      /** Over the last 30 days, if rated before then. */ change: number | null;
+      /** Still uncertain (deviation above PROVISIONAL_RD): shown as "1677?". */ provisional: boolean;
+    }
   | { kind: "few"; attempts: number }
   | { kind: "own"; attempts: number; solved: number };
 
@@ -42,11 +48,13 @@ export function themeRating(key: string, attempts: ThemeAttempt[], now: number):
   const rated = attempts.filter((a) => a.puzzleRating !== null && w.puzzleLabels.every((l) => a.labels.includes(l)));
   if (rated.length < MIN_THEME_ATTEMPTS) return { kind: "few", attempts: rated.length };
   const history = replay(rated.map((a) => ({ puzzleRating: a.puzzleRating!, fullySolved: a.fullySolved })));
-  const rating = Math.round(history[history.length - 1].rating);
+  const last = history[history.length - 1];
+  const rating = Math.round(last.rating);
   const cutoff = now - CHANGE_DAYS * 86_400_000;
   const lastBefore = rated.findLastIndex((a) => a.at < cutoff);
   return {
     kind: "rating", rating, attempts: rated.length,
     change: lastBefore >= MIN_THEME_ATTEMPTS - 1 ? rating - Math.round(history[lastBefore].rating) : null,
+    provisional: last.rd > PROVISIONAL_RD,
   };
 }
