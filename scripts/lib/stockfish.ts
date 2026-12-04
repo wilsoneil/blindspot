@@ -110,12 +110,12 @@ export class Stockfish implements Evaluator {
     return result;
   }
 
-  /** The engine's top `count` moves in a position, best first (MultiPV), at the same node budget. */
-  async topMoves(fen: string, count: number): Promise<TopMove[]> {
+  /** The engine's top `count` moves in a position, best first (MultiPV), at `nodes` (default: the usual budget). */
+  async topMoves(fen: string, count: number, nodes = this.nodes): Promise<TopMove[]> {
     this.send(`setoption name MultiPV value ${count}`);
     this.send(`position fen ${fen}`);
     const lines = new Map<number, { depth: number; move: TopMove }>();
-    await this.until(`go nodes ${this.nodes}`, (line) => {
+    await this.until(`go nodes ${nodes}`, (line) => {
       const info = parseMultiPv(line);
       if (info && info.depth >= (lines.get(info.multipv)?.depth ?? 0)) lines.set(info.multipv, info);
       return line.startsWith("bestmove");
