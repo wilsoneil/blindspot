@@ -54,6 +54,30 @@ describe("acceptedMoves", () => {
     expect(one.subtlety).toBeGreaterThan(two.subtlety);
   });
 
+  it("accepts any move the game analysis wouldn't call a mistake, not just the best", () => {
+    // Level position: 0.6 of a pawn worse is about 5.5 points of winning chance (passes);
+    // dropping a piece is a blunder (fails).
+    const r = acceptedMoves([
+      { move: "g1f3", score: { cp: 0 } },
+      { move: "h2h3", score: { cp: -60 } },
+      { move: "d1h5", score: { cp: -500 } },
+    ]);
+    expect(r.accepted).toEqual(["g1f3", "h2h3"]);
+    // Losing the mistake threshold (10 points) or more counts as a mistake, as in the game analysis.
+    const edge = acceptedMoves([{ move: "a", score: { cp: 0 } }, { move: "b", score: { cp: -111 } }]);
+    expect(edge.accepted).toEqual(["a"]);
+  });
+
+  it("never accepts the move played in the game", () => {
+    const r = acceptedMoves([
+      { move: "e2e4", score: { cp: 30 } },
+      { move: "f2f3", score: { cp: 25 } }, // a deeper search in the game called this a blunder
+      { move: "a2a3", score: { cp: 20 } },
+    ], "f2f3");
+    expect(r.accepted).toEqual(["e2e4", "a2a3"]);
+    expect(acceptedMoves([{ move: "e2e4", score: { cp: 30 } }], "e2e4")).toEqual({ accepted: [], subtlety: 0 });
+  });
+
   it("handles no moves (a finished game)", () => {
     expect(acceptedMoves([])).toEqual({ accepted: [], subtlety: 0 });
   });

@@ -1,18 +1,24 @@
 // "Find the move" positions from the user's own games (SPEC.md -> "Training modes").
 // For each stored mistake, Stockfish's top few moves in the position before it decide which
-// answers are accepted: the best move, and any other that loses little winning chance
-// against it. Pure functions; the engine runs in scripts/find-moves.ts.
+// answers are accepted: any move the game analysis wouldn't call a mistake (it loses less
+// winning chance against the best than MISTAKE_THRESHOLD), never the move played in the game.
+// Pure functions; the engine runs in scripts/find-moves.ts.
 
-import { winProbability, type Score } from "./eval";
+import { MISTAKE_THRESHOLD, winProbability, type Score } from "./eval";
 
-/** How many top moves Stockfish lists for each position. */
-export const TOP_MOVES = 5;
-/** A move is accepted when it is within this much winning chance of the best (0..1). */
-export const ACCEPT_MARGIN = 0.03;
-/** A gap this big (in winning chance) to the first rejected move is as subtle as it gets. */
+/** How many top moves Stockfish lists for each position (enough to see most sound moves). */
+export const TOP_MOVES = 15;
+/** A move is accepted when it loses less than this much winning chance against the best (0..1). */
+export const ACCEPT_MARGIN = MISTAKE_THRESHOLD;
+/** A first rejected move losing this much winning chance (or more) makes a position as subtle as it gets. */
 const FULL_GAP = 0.3;
-/** Bump when the method changes, so every position is worked out again. */
-export const POSITIONS_VERSION = 1;
+/** MultiPV shares the search between lines, so the job gives it this many times the usual budget. */
+export const TOP_MOVES_NODES_FACTOR = 3;
+/**
+ * Bump when the method changes, so every position is worked out again.
+ * 2 (Dec 2026): margin 3 → 10 points of winning chance, top 5 → 15 moves, played move never accepted.
+ */
+export const POSITIONS_VERSION = 2;
 
 export interface TopMove {
   move: string; // UCI
@@ -43,16 +49,21 @@ export interface AcceptedMoves {
 
 /**
  * The accepted moves and how subtle the position is, from the engine's top moves (best first).
- * When every listed move is accepted, the gap to the next one is unknown, so it counts as small.
+ * `played` (UCI), the move from the game, is never accepted, even if a different search rates
+ * it close to the best. Subtlety grows with how much the first rejected move loses beyond the
+ * margin; when every listed move is accepted, that is unknown, so it counts as small.
  */
-export function acceptedMoves(top: TopMove[]): AcceptedMoves {
+export function acceptedMoves(top: TopMove[], played?: string): AcceptedMoves {
   if (top.length === 0) return { accepted: [], subtlety: 0 };
   const best = winProbability(top[0].score);
-  const accepted = top.filter((m) => best - winProbability(m.score) <= ACCEPT_MARGIN).map((m) => m.move);
-  const firstRejected = top.find((m) => best - winProbability(m.score) > ACCEPT_MARGIN);
-  const gap = firstRejected ? best - winProbability(firstRejected.score) : 0;
+  const loss = (m: TopMove) => best - winProbability(m.score);
+  const ok = (m: TopMove) => m.move !== played && loss(m) < ACCEPT_MARGIN;
+  const accepted = top.filter(ok).map((m) => m.move);
+  if (accepted.length === 0) return { accepted: [], subtlety: 0 };
+  const firstRejected = top.find((m) => !ok(m));
+  const beyond = firstRejected ? Math.max(0, loss(firstRejected) - ACCEPT_MARGIN) : 0;
   const fewer = accepted.length === 1 ? 1 : accepted.length === 2 ? 0.75 : 0.5;
-  return { accepted, subtlety: Math.round(1000 * fewer * Math.min(1, gap / FULL_GAP)) / 1000 };
+  return { accepted, subtlety: Math.round(1000 * fewer * Math.min(1, beyond / (FULL_GAP - ACCEPT_MARGIN))) / 1000 };
 }
 
 /**
