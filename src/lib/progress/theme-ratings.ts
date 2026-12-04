@@ -30,7 +30,7 @@ export type ThemeRating =
   | {
       kind: "rating"; rating: number; attempts: number;
       /** Over the last 30 days, if rated before then. */ change: number | null;
-      /** Still uncertain (deviation above PROVISIONAL_RD): shown as "1677?". */ provisional: boolean;
+      /** Still uncertain (deviation above PROVISIONAL_RD): shown as "1642?". */ provisional: boolean;
     }
   | { kind: "few"; attempts: number }
   | { kind: "own"; attempts: number; solved: number };
