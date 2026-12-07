@@ -72,6 +72,14 @@ p { margin: 0 0 0.75rem; }
   font-size: 1.15rem;
   color: var(--text);
   text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+}
+
+.brand-logo {
+  height: 1.35em;
+  width: auto;
 }
 
 .nav {

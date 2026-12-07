@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { getAppContext } from "@/lib/app-data";
 import { themesToCss } from "@/lib/themes";
+import { Logo } from "./logo";
 import { signOut } from "./login/actions";
 import "./globals.css";
 
@@ -27,7 +28,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       <body>
         <header className="topbar">
           <div className="topbar-inner">
-            <Link href="/" className="brand">♞ Blindspot</Link>
+            <Link href="/" className="brand"><Logo />Blindspot</Link>
             {ctx.status === "ready" && (
               <nav className="nav">
                 <Link href="/">Home</Link>
