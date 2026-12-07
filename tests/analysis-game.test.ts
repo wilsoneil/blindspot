@@ -1,6 +1,6 @@
 import { Chess } from "chess.js";
 import { describe, expect, it } from "vitest";
-import { flip, MISTAKE_THRESHOLD, winProbability, centipawns, formatScore } from "../src/lib/analysis/eval";
+import { flip, isMistake, MISTAKE_THRESHOLD, winProbability, centipawns, formatScore } from "../src/lib/analysis/eval";
 import { analyseGame, type Evaluator, type TaggerInput } from "../src/lib/analysis/game";
 import { parseInfo } from "../scripts/lib/stockfish";
 
@@ -49,6 +49,13 @@ describe("winning chances", () => {
     const drop = winProbability({ cp: 900 }) - winProbability({ cp: 600 });
     expect(drop).toBeLessThan(MISTAKE_THRESHOLD);
     expect(winProbability({ cp: 100 }) - winProbability({ cp: -200 })).toBeGreaterThan(MISTAKE_THRESHOLD);
+  });
+
+  it("never counts a move that leaves the player 4 pawns or more ahead", () => {
+    expect(isMistake({ mate: 16 }, { cp: 550 })).toBe(false);
+    expect(isMistake({ mate: 5 }, { mate: 9 })).toBe(false);
+    expect(isMistake({ cp: 1200 }, { cp: 390 })).toBe(true);
+    expect(isMistake({ cp: 100 }, { cp: -200 })).toBe(true);
   });
 
   it("flips, formats and sorts scores", () => {
@@ -104,6 +111,21 @@ describe("analyseGame", () => {
     expect(tagger.calls).toHaveLength(1);
     expect(tagger.calls[0].moves[0]).toBe("e5f7");
     expect(tagger.calls[0].cp).toBe(300); // the opponent's view
+  });
+
+  it("doesn't call a move a mistake when it still leaves the player 4 pawns or more ahead", async () => {
+    // 5.Nxf7 (ply 8): from a forced mate to +5.00 loses over 10 points of winning chance, but is still winning.
+    const base = fakeEngine({ 9: 500 }, { 8: "e5g4" });
+    const mateAt = positions(PGN).fens[8];
+    const engine: Evaluator = {
+      newGame: base.newGame,
+      evaluate: async (fen) => ({ ...(await base.evaluate(fen)), ...(fen === mateAt ? { score: { mate: 12 } } : {}) }),
+    };
+    const a = await analyseGame({ pgn: PGN, colour: "white", openingName: null }, engine, fakeTagger());
+    expect(a.mistakes).toEqual([]);
+    // The same drop to +3.00 is still a mistake.
+    const worse = await analyseGame({ pgn: PGN, colour: "white", openingName: null }, fakeEngine({ 8: 1500, 9: 300 }, { 8: "e5g4" }), fakeTagger());
+    expect(worse.mistakes.map((m) => m.ply)).toEqual([8]);
   });
 
   it("tags a missed tactic only when the opponent's last move handed over a chance", async () => {

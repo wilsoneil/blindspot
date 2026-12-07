@@ -1,10 +1,11 @@
 // "Find the move" positions from the user's own games (SPEC.md -> "Training modes").
 // For each stored mistake, Stockfish's top few moves in the position before it decide which
 // answers are accepted: any move the game analysis wouldn't call a mistake (it loses less
-// winning chance against the best than MISTAKE_THRESHOLD), never the move played in the game.
+// winning chance against the best than MISTAKE_THRESHOLD, or still leaves the player at least
+// STILL_WINNING_CP ahead), never the move played in the game.
 // Pure functions; the engine runs in scripts/find-moves.ts.
 
-import { MISTAKE_THRESHOLD, winProbability, type Score } from "./eval";
+import { centipawns, MISTAKE_THRESHOLD, STILL_WINNING_CP, winProbability, type Score } from "./eval";
 
 /** How many top moves Stockfish lists for each position (enough to see most sound moves). */
 export const TOP_MOVES = 15;
@@ -17,8 +18,9 @@ export const TOP_MOVES_NODES_FACTOR = 3;
 /**
  * Bump when the method changes, so every position is worked out again.
  * 2 (Dec 2026): margin 3 → 10 points of winning chance, top 5 → 15 moves, played move never accepted.
+ * 3 (Dec 2026): a move that keeps the player 4 pawns or more ahead is accepted too.
  */
-export const POSITIONS_VERSION = 2;
+export const POSITIONS_VERSION = 3;
 
 export interface TopMove {
   move: string; // UCI
@@ -57,7 +59,7 @@ export function acceptedMoves(top: TopMove[], played?: string): AcceptedMoves {
   if (top.length === 0) return { accepted: [], subtlety: 0 };
   const best = winProbability(top[0].score);
   const loss = (m: TopMove) => best - winProbability(m.score);
-  const ok = (m: TopMove) => m.move !== played && loss(m) < ACCEPT_MARGIN;
+  const ok = (m: TopMove) => m.move !== played && (loss(m) < ACCEPT_MARGIN || centipawns(m.score) >= STILL_WINNING_CP);
   const accepted = top.filter(ok).map((m) => m.move);
   if (accepted.length === 0) return { accepted: [], subtlety: 0 };
   const firstRejected = top.find((m) => !ok(m));

@@ -22,6 +22,8 @@ export const ENGINE = {
 /** Bump when the engine settings or the way mistakes are found and tagged changes. */
 // 2 (Nov 2026): a line that wins no material and doesn't mate gets no tactic tags
 //    (scripts/tagger/tag.py); before, positional mistakes were tagged "defensive move".
+// STILL_WINNING_CP (Dec 2026) came without a bump: it only removes mistakes, so migration 0009
+// deleted the stored ones it no longer counts instead of re-analysing every game.
 export const ANALYSIS_VERSION = 2;
 
 /**
@@ -30,6 +32,20 @@ export const ANALYSIS_VERSION = 2;
  * slips (inaccuracies) are ignored.
  */
 export const MISTAKE_THRESHOLD = 0.1;
+
+/**
+ * A move that leaves the player at least this far ahead (4 pawns, or a forced mate) is never a
+ * mistake, however much winning chance it gives up: the point is to catch moves that spoil a
+ * game, not to demand the most precise win. It also stops false mistakes in won endgames, where
+ * the engine sees a mate before the move and, with the same short search, only "+6" after it.
+ */
+export const STILL_WINNING_CP = 400;
+
+/** Whether a move from `before` to `after` (both from the player's side) is a mistake. */
+export function isMistake(before: Score, after: Score): boolean {
+  if (centipawns(after) >= STILL_WINNING_CP) return false;
+  return winProbability(before) - winProbability(after) >= MISTAKE_THRESHOLD;
+}
 
 /** Lichess's winning-chance curve (https://github.com/lichess-org/lila/pull/11148). */
 const MULTIPLIER = -0.00368208;
