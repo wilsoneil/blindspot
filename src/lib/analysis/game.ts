@@ -9,7 +9,7 @@ import { tacticLabels } from "../labels";
 import {
   developmentDone, endgameTypeOf, moveTypeSituations, moveTypesOf, phaseOf, positionStateOf, type Phase,
 } from "./classify";
-import { centipawns, flip, MISTAKE_THRESHOLD, winProbability, type Score } from "./eval";
+import { centipawns, flip, isMistake, MISTAKE_THRESHOLD, winProbability, type Score } from "./eval";
 import { gameOpening, type GameOpening } from "./openings";
 import { readGame, uciToSan, type Colour } from "./positions";
 
@@ -119,8 +119,8 @@ export async function analyseGame(game: GameToAnalyse, engine: Evaluator, tagger
 
     const bestUci = evals[i].pv[0];
     if (!bestUci || bestUci === ply.uci) continue;
+    if (!isMistake(before, after)) continue;
     const drop = winProbability(before) - winProbability(after);
-    if (drop < MISTAKE_THRESHOLD) continue;
 
     const played = legal.find((m) => m.lan === ply.uci)!;
     const best = legal.find((m) => m.lan === bestUci) ?? null;

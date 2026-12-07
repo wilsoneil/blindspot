@@ -68,6 +68,16 @@ describe("acceptedMoves", () => {
     expect(edge.accepted).toEqual(["a"]);
   });
 
+  it("accepts any move that keeps the player 4 pawns or more ahead", () => {
+    // From a forced mate, +5 gives up more than 10 points of winning chance but is still winning.
+    const r = acceptedMoves([
+      { move: "h4h5", score: { mate: 16 } },
+      { move: "f7f6", score: { cp: 500 } },
+      { move: "f7e7", score: { cp: 350 } },
+    ]);
+    expect(r.accepted).toEqual(["h4h5", "f7f6"]);
+  });
+
   it("never accepts the move played in the game", () => {
     const r = acceptedMoves([
       { move: "e2e4", score: { cp: 30 } },
