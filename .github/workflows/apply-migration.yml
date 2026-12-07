@@ -1,0 +1,82 @@
+# Applies one database migration from supabase/migrations/ on main to the Supabase database.
+# Actions tab -> "Apply migration" -> "Run workflow", and give its number (e.g. 0009).
+#
+# All or nothing: the migration runs in one transaction with a record of it in
+# applied_migrations, so a migration that fails changes nothing, and one already recorded is
+# refused. Migrations 0001-0008 were pasted into the SQL editor by hand and aren't recorded.
+#
+# Needs the repository secret SUPABASE_DB_URL: the "Session pooler" connection string from
+# Supabase (Connect button), with the database password filled in. GitHub's runners can't
+# reach the direct connection, which is IPv6 only.
+#
+# The repo is public and so are these logs: psql runs quietly, so row counts and query
+# results are never printed, and errors are terse (no row values in their details).
+name: Apply migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      migration:
+        description: "Migration number, e.g. 0009"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apply-migration
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main # only migrations that have been reviewed and merged
+
+      - name: Find the migration file
+        id: file
+        env:
+          NUMBER: ${{ inputs.migration }}
+        run: |
+          if ! [[ "$NUMBER" =~ ^[0-9]{4}$ ]]; then
+            echo "::error::Give the migration's four-digit number, e.g. 0009."
+            exit 1
+          fi
+          shopt -s nullglob
+          files=(supabase/migrations/"$NUMBER"_*.sql)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "::error::Expected one file supabase/migrations/${NUMBER}_*.sql on main, found ${#files[@]}."
+            exit 1
+          fi
+          echo "path=${files[0]}" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "${files[0]}" .sql)" >> "$GITHUB_OUTPUT"
+          echo "Applying ${files[0]}"
+
+      - name: Apply it
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          FILE: ${{ steps.file.outputs.path }}
+          NAME: ${{ steps.file.outputs.name }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::The SUPABASE_DB_URL secret isn't set (see the top of this workflow)."
+            exit 1
+          fi
+          # The record goes in first: if this migration was applied before, the insert fails
+          # and the transaction stops before the migration runs.
+          {
+            echo "set client_min_messages = warning;"
+            echo "create table if not exists applied_migrations (name text primary key, applied_at timestamptz not null default now());"
+            echo "alter table applied_migrations enable row level security;"
+            echo "insert into applied_migrations (name) values (:'name');"
+            echo "\\i $FILE"
+          } > "$RUNNER_TEMP/run.sql"
+          psql "$DATABASE_URL" --quiet --no-psqlrc --single-transaction \
+            -v ON_ERROR_STOP=1 -v VERBOSITY=terse -v name="$NAME" -f "$RUNNER_TEMP/run.sql" > /dev/null
+          echo "Applied $NAME."
