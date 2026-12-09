@@ -74,10 +74,11 @@ describe("reviews in Rush and Survival", () => {
     id: i + 1, user_id: "u1", puzzle_id: id, mistake_id: null, step: 0, due_at: days(i < 3 ? -1 : 2).toISOString(),
   }));
   const attempts = ["old1", "old2", "old3", "old4"].map((id, i) => ({ id: i + 1, user_id: "u1", puzzle_id: id }));
+  // Level 1600: Survival starts 600 below, so the ladder runs from 1000.
   const run = (o: { exclude?: string[]; chunks?: number } = {}) => {
     const { db } = fakeDb({ puzzles, review_queue: queue, puzzle_attempts: attempts });
     return selectRunPuzzles(db, {
-      userId: "u1", weaknesses: [W("fork"), W("pin")], level: 1500, fromChunk: 0, chunks: o.chunks ?? 3, exclude: o.exclude, now: NOW,
+      userId: "u1", weaknesses: [W("fork"), W("pin")], level: 1600, fromChunk: 0, chunks: o.chunks ?? 3, exclude: o.exclude, now: NOW,
     });
   };
 
@@ -113,7 +114,7 @@ describe("reviews in Rush and Survival", () => {
 
   it("puts reviews in the next group when one is full, oldest first, and easy ones in the first group fetched", () => {
     const r = (id: string, rating: number) => ({ id, fen: "", moves: [], rating, themes: [], labels: [], review: true });
-    const placed = placeReviews([r("a", 1250), r("b", 1260), r("c", 1270), r("d", 600)], 1500, 3, 2);
+    const placed = placeReviews([r("a", 1250), r("b", 1260), r("c", 1270), r("d", 600)], 1600, 3, 2);
     expect([...placed.entries()].map(([c, l]) => [c, l.map((x) => x.id)])).toEqual([[3, ["a", "b"]], [4, ["c", "d"]]]);
   });
 

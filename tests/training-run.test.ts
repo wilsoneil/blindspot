@@ -21,15 +21,15 @@ function store(labels: string[]) {
 }
 
 describe("the ladder", () => {
-  it("Survival starts 500 below the user's level and rises 15 per puzzle", () => {
-    expect(ladderRating(1500, 0)).toBe(1000);
-    expect(ladderRating(1500, 20)).toBe(1300);
-    expect(ladderRating(1500, 40)).toBe(1600);
+  it("Survival starts 600 below the user's level and rises 15 per puzzle", () => {
+    expect(ladderRating(1500, 0)).toBe(900);
+    expect(ladderRating(1500, 20)).toBe(1200);
+    expect(ladderRating(1500, 40)).toBe(1500);
   });
 
-  it("Rush starts 600 below and rises 10 per puzzle", () => {
-    expect(ladderRating(1500, 0, LADDERS.rush)).toBe(900);
-    expect(ladderRating(1500, 30, LADDERS.rush)).toBe(1200);
+  it("Rush starts 700 below and rises 10 per puzzle", () => {
+    expect(ladderRating(1500, 0, LADDERS.rush)).toBe(800);
+    expect(ladderRating(1500, 30, LADDERS.rush)).toBe(1100);
   });
 
   it("cycles through the weaknesses, a few per chunk", () => {
