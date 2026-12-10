@@ -3,26 +3,15 @@
 
 import type { Db } from "@/lib/db";
 import { chartSeries } from "@/lib/progress/series";
-import { MIN_RD, replay } from "@/lib/training/rating";
+import { loadFirstAttempts } from "@/lib/training/history";
+import { isFullySolved, MIN_RD, replay } from "@/lib/training/rating";
 import { CompactTrend } from "./trend-chart";
-
-const PAGE = 1000;
 
 /** The Blindspot rating and its chart series, replayed from the rated first attempts (Lichess puzzles only). */
 export async function loadRatingCard(db: Pick<Db, "from">, userId: string) {
-  const rated: { puzzleRating: number; fullySolved: boolean; at: number }[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await db.from("puzzle_attempts")
-      .select("puzzle_rating, correct, solve_ms, target_ms, attempted_at")
-      .eq("user_id", userId).eq("first_attempt", true).not("puzzle_id", "is", null)
-      .order("id").range(from, from + PAGE - 1);
-    if (error) throw new Error(`Could not read attempts for the rating: ${error.message}`);
-    const rows = data as { puzzle_rating: number; correct: boolean; solve_ms: number; target_ms: number; attempted_at: string }[];
-    for (const a of rows) {
-      rated.push({ puzzleRating: a.puzzle_rating, fullySolved: a.correct && a.solve_ms <= a.target_ms, at: new Date(a.attempted_at).getTime() });
-    }
-    if (rows.length < PAGE) break;
-  }
+  const rated = (await loadFirstAttempts(db, userId))
+    .filter((a) => a.puzzle_id !== null && a.puzzle_rating !== null)
+    .map((a) => ({ puzzleRating: a.puzzle_rating!, fullySolved: isFullySolved(a), at: new Date(a.attempted_at).getTime() }));
   const history = replay(rated);
   const points = history.map((h, i) => ({ t: rated[i].at, v: Math.round(h.rating) }));
   return { last: history.at(-1), count: history.length, series: chartSeries(points, Date.now()) };

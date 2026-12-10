@@ -8,7 +8,7 @@
 // and the history for the Phase 4 charts can be rebuilt the same way.
 
 import type { Db } from "../db";
-import { readAll } from "../read-all";
+import { loadFirstAttempts } from "./history";
 
 export interface Glicko {
   rating: number;
@@ -125,12 +125,9 @@ export function replay(attempts: RatedAttempt[], start: Glicko = START): Glicko[
 
 /** The user's rated first attempts, oldest first. */
 async function loadRatedAttempts(db: Pick<Db, "from">, userId: string): Promise<RatedAttempt[]> {
-  const rows = await readAll<{ puzzle_rating: number; correct: boolean; solve_ms: number; target_ms: number }>((from, to) =>
-    db.from("puzzle_attempts")
-      .select("puzzle_rating, correct, solve_ms, target_ms")
-      .eq("user_id", userId).eq("first_attempt", true).not("puzzle_id", "is", null)
-      .order("id").range(from, to), "read attempts for the rating");
-  return rows.map((r) => ({ puzzleRating: r.puzzle_rating, fullySolved: isFullySolved(r) }));
+  const rows = await loadFirstAttempts(db, userId);
+  return rows.filter((r) => r.puzzle_id !== null && r.puzzle_rating !== null)
+    .map((r) => ({ puzzleRating: r.puzzle_rating!, fullySolved: isFullySolved(r) }));
 }
 
 /** The user's current Blindspot rating. */

@@ -9,7 +9,7 @@
 
 import { approxRating } from "../analysis/accepted";
 import type { Db } from "../db";
-import { readAll } from "../read-all";
+import { loadFirstAttempts } from "./history";
 import { expectedScore, isFullySolved, PUZZLE_SLOPE, rateAttempt, START, type Glicko } from "./rating";
 
 /** First attempts at own positions needed before the fitted rule replaces the fixed one. */
@@ -97,15 +97,6 @@ export function expectedSolved(attempts: PositionAttempt[], calibration: Positio
     / attempts.length;
 }
 
-interface AttemptRow {
-  puzzle_id: string | null;
-  puzzle_rating: number | null;
-  correct: boolean;
-  solve_ms: number;
-  target_ms: number;
-  mistakes: { subtlety: number | null } | null;
-}
-
 /**
  * Every first attempt, oldest first, read once: the Blindspot rating replayed over the
  * puzzles, and each own-position attempt with the rating just before it.
@@ -113,11 +104,7 @@ interface AttemptRow {
 export async function loadTrainingHistory(db: Pick<Db, "from">, userId: string): Promise<{
   rating: Glicko; positions: PositionAttempt[];
 }> {
-  const rows = await readAll<AttemptRow>((from, to) =>
-    db.from("puzzle_attempts")
-      .select("puzzle_id, puzzle_rating, correct, solve_ms, target_ms, mistakes(subtlety)")
-      .eq("user_id", userId).eq("first_attempt", true)
-      .order("id").range(from, to), "read attempts");
+  const rows = await loadFirstAttempts(db, userId);
   let r = START;
   let puzzles = 0;
   const positions: PositionAttempt[] = [];
@@ -126,8 +113,8 @@ export async function loadTrainingHistory(db: Pick<Db, "from">, userId: string):
     if (row.puzzle_id !== null && row.puzzle_rating !== null) {
       r = rateAttempt(r, { puzzleRating: row.puzzle_rating, fullySolved });
       puzzles++;
-    } else if (row.mistakes && puzzles >= MIN_PUZZLES_BEFORE) {
-      positions.push({ subtlety: row.mistakes.subtlety ?? 0.5, rating: r.rating, fullySolved });
+    } else if (row.mistake_id !== null && puzzles >= MIN_PUZZLES_BEFORE) {
+      positions.push({ subtlety: row.subtlety ?? 0.5, rating: r.rating, fullySolved });
     }
   }
   return { rating: r, positions };
