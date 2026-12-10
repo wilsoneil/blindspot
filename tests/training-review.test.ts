@@ -73,7 +73,7 @@ describe("reviews in Rush and Survival", () => {
   const queue = ["old1", "old2", "old3", "old4"].map((id, i) => ({
     id: i + 1, user_id: "u1", puzzle_id: id, mistake_id: null, step: 0, due_at: days(i < 3 ? -1 : 2).toISOString(),
   }));
-  const attempts = ["old1", "old2", "old3", "old4"].map((id, i) => ({ id: i + 1, user_id: "u1", puzzle_id: id }));
+  const attempts = ["old1", "old2", "old3", "old4"].map((id, i) => ({ id: i + 1, user_id: "u1", puzzle_id: id, mistake_id: null, first_attempt: true }));
   // Level 1600: Survival starts 600 below, so the ladder runs from 1000.
   const run = (o: { exclude?: string[]; chunks?: number } = {}) => {
     const { db } = fakeDb({ puzzles, review_queue: queue, puzzle_attempts: attempts });

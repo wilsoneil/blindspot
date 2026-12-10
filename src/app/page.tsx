@@ -8,6 +8,8 @@ import { loadBlitzGap } from "@/lib/progress/blitz-gap-store";
 import { chartSeries } from "@/lib/progress/series";
 import { themeRating, type ThemeAttempt, type ThemeRating } from "@/lib/progress/theme-ratings";
 import { loadStatus } from "@/lib/data-status";
+import { loadFirstAttempts } from "@/lib/training/history";
+import { isFullySolved } from "@/lib/training/rating";
 import {
   describeProfileKey, loadProfiles, loadWeaknessTrends, profileKeyForSetting,
 } from "@/lib/weakness-store";
@@ -99,8 +101,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   );
 }
 
-const PAGE = 1000;
-
 /** The Blitz gap (stored daily by the import job) with its chart series. */
 async function loadGap(db: Db, userId: string) {
   const gap = await loadBlitzGap(db, userId);
@@ -132,20 +132,9 @@ function BlitzGapCard({ gap }: { gap: Awaited<ReturnType<typeof loadGap>> }) {
 
 /** Every first attempt, oldest first, for the rating per weakness theme (Lichess puzzles and own-game positions). */
 async function loadAttempts(db: Db, userId: string) {
-  const attempts: ThemeAttempt[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await db.from("puzzle_attempts")
-      .select("labels, puzzle_rating, correct, solve_ms, target_ms, attempted_at")
-      .eq("user_id", userId).eq("first_attempt", true).order("id").range(from, from + PAGE - 1);
-    if (error) throw new Error(`Could not read attempts for theme ratings: ${error.message}`);
-    for (const a of data) {
-      attempts.push({
-        labels: a.labels, puzzleRating: a.puzzle_rating, fullySolved: a.correct && a.solve_ms <= a.target_ms,
-        at: new Date(a.attempted_at).getTime(),
-      });
-    }
-    if (data.length < PAGE) break;
-  }
+  const attempts: ThemeAttempt[] = (await loadFirstAttempts(db, userId)).map((a) => ({
+    labels: a.labels, puzzleRating: a.puzzle_rating, fullySolved: isFullySolved(a), at: new Date(a.attempted_at).getTime(),
+  }));
   return { attempts, now: Date.now() };
 }
 

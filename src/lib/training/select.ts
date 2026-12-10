@@ -8,7 +8,7 @@
 
 import type { Db } from "../db";
 import { labelForKey, puzzleLabelForKey } from "../labels";
-import { readAll } from "../read-all";
+import { loadFirstAttempts } from "./history";
 
 /** Where a weakness's training positions come from. */
 export type TrainingSource =
@@ -93,12 +93,10 @@ export interface SelectOptions {
   random?: () => number;
 }
 
-/** The ids in one column of the user's attempts (any mode). */
+/** The ids in one column of the user's attempts (any mode): each attempted item has one first attempt. */
 async function attemptedIds<T>(db: Pick<Db, "from">, userId: string, column: "puzzle_id" | "mistake_id"): Promise<Set<T>> {
-  const rows = await readAll<Record<string, T>>((from, to) =>
-    db.from("puzzle_attempts").select(column).eq("user_id", userId).not(column, "is", null)
-      .order("id").range(from, to), "read past attempts");
-  return new Set(rows.map((r) => r[column]));
+  const rows = await loadFirstAttempts(db, userId);
+  return new Set(rows.flatMap((r) => (r[column] === null ? [] : [r[column] as T])));
 }
 
 /** Puzzle ids the user has already attempted (any mode). */

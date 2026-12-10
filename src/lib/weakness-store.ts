@@ -7,6 +7,7 @@ import { puzzleScores, type PuzzleAttemptForScore } from "./analysis/puzzle-scor
 import type { Db } from "./db";
 import { readAll } from "./read-all";
 import { describeTimeControl, type Settings } from "./settings";
+import { loadFirstAttempts } from "./training/history";
 import { isFullySolved } from "./training/rating";
 
 /** Time classes the analysis covers: blitz for the main profile, daily for the secondary one (SPEC.md). */
@@ -102,11 +103,8 @@ async function loadProfileInputs(db: Db, userId: string, settings: Settings, now
   }
 
   // Puzzle results (Phase 3): the same scores for every time control, since puzzles have none.
-  const attempts = await readAll<AttemptRow>((from, to) =>
-    db.from("puzzle_attempts")
-      .select("labels, puzzle_rating, correct, solve_ms, target_ms, attempted_at")
-      .eq("user_id", userId).eq("first_attempt", true).not("puzzle_id", "is", null)
-      .order("id").range(from, to));
+  const attempts: AttemptRow[] = (await loadFirstAttempts(db, userId))
+    .filter((a): a is typeof a & { puzzle_rating: number } => a.puzzle_id !== null && a.puzzle_rating !== null);
   const fromPuzzles = puzzleScores(attempts.map(toScored), { halfLifeDays: settings.halfLifeDays, now });
 
   // Cached as promises, so the same count asked for twice at once is only read once.

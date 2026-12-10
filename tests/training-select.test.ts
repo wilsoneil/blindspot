@@ -84,9 +84,9 @@ describe("selectPuzzles", () => {
   it("skips puzzles the user has attempted and ones excluded for this session, but not other users' attempts", async () => {
     const store = puzzles(10, () => 1500, () => ["pin"]);
     const attempts = [
-      { id: 1, user_id: USER, puzzle_id: store[0].id },
-      { id: 2, user_id: USER, puzzle_id: null }, // an own-game position
-      { id: 3, user_id: OTHER, puzzle_id: store[1].id },
+      { id: 1, user_id: USER, puzzle_id: store[0].id, mistake_id: null, first_attempt: true },
+      { id: 2, user_id: USER, puzzle_id: null, mistake_id: 7, first_attempt: true }, // an own-game position
+      { id: 3, user_id: OTHER, puzzle_id: store[1].id, mistake_id: null, first_attempt: true },
     ];
     const { db } = fakeDb({ puzzles: store, puzzle_attempts: attempts });
     const got = await selectPuzzles(db, { userId: USER, puzzleLabels: ["pin"], count: 50, exclude: [store[2].id], random: seeded() });
@@ -158,7 +158,7 @@ describe("selectPuzzles", () => {
     const store = puzzles(5, () => 1500, () => ["fork"]);
     await expect(
       selectPuzzles(fakeDb({ puzzles: store, puzzle_attempts: [] }, { failOn: "puzzle_attempts" }).db, { userId: USER, puzzleLabels: ["fork"], count: 5 }),
-    ).rejects.toThrow("Could not read past attempts");
+    ).rejects.toThrow("Could not read attempts");
     await expect(
       selectPuzzles(fakeDb({ puzzles: store, puzzle_attempts: [] }, { failOn: "puzzles" }).db, { userId: USER, puzzleLabels: ["fork"], count: 5 }),
     ).rejects.toThrow("Could not read puzzles");

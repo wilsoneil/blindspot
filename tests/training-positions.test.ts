@@ -62,7 +62,7 @@ describe("selectPositions", () => {
         mistake(5, { user_id: "u2" }), // someone else's
         mistake(6),
       ],
-      puzzle_attempts: [{ id: 1, user_id: "u1", mistake_id: 2, puzzle_id: null }],
+      puzzle_attempts: [{ id: 1, user_id: "u1", mistake_id: 2, puzzle_id: null, first_attempt: true }],
     });
     const got = await selectPositions(db, { userId: "u1", labelKeys: ["phaseTransition"], count: 10, level: 1500, exclude: ["m6"] });
     expect(got.map((p) => p.id)).toEqual(["m1"]);
@@ -148,7 +148,7 @@ describe("allowed weaknesses: own positions and Lichess puzzles, one of each in 
     const { db } = fakeDb({
       mistakes: [own(1)],
       puzzles: Array.from({ length: 10 }, (_, i) => puzzle(`p${i}`)),
-      puzzle_attempts: [{ id: 1, user_id: "u1", mistake_id: 1, puzzle_id: null }],
+      puzzle_attempts: [{ id: 1, user_id: "u1", mistake_id: 1, puzzle_id: null, first_attempt: true }],
     });
     const got = await selectFor(db, weaknessFromKey("defending+fork:allowed")!, { userId: "u1", count: 4, level: 1500 });
     expect(got).toHaveLength(4);
