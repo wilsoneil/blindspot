@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { attemptRef, type ClientPuzzle } from "@/lib/training/client-puzzle";
 import { CHUNK } from "@/lib/training/run";
 import type { RunStats } from "@/lib/training/stats";
+import { LOAD_TIMEOUT_MS, withTimeout } from "@/lib/with-timeout";
 import { moreRunPuzzles, saveAttempt } from "./actions";
 import { AnalysisBoard } from "./analysis-board";
 import { PuzzleBoard, type PuzzleResult } from "./puzzle-board";
@@ -41,7 +42,8 @@ export function Run({ mode, profileKey, weaknessKeys, initial, rushMs, lives, in
   const [livesLeft, setLivesLeft] = useState(lives);
   const [now, setNow] = useState(0);
   const [endReason, setEndReason] = useState("");
-  const [exhausted, setExhausted] = useState(false); // the last fetch found nothing new
+  // Why the last fetch brought nothing (none left, or it failed); null if it did or is under way.
+  const [noMore, setNoMore] = useState<string | null>(null);
   const [deadline, setDeadline] = useState(0);
   const sessionId = useRef<number | null>(null);
   const saving = useRef<Promise<unknown>>(Promise.resolve()); // saves run one after another
@@ -75,18 +77,29 @@ export function Run({ mode, profileKey, weaknessKeys, initial, rushMs, lives, in
   async function topUp(currentIndex: number, current: ClientPuzzle[]) {
     if (fetching.current || current.length - currentIndex > 3) return;
     fetching.current = true;
-    const more = await moreRunPuzzles(mode, weaknessKeys, nextChunk.current, current.map((p) => p.id));
-    fetching.current = false;
-    const fresh = more.ok ? more.value.filter((p) => !current.some((x) => x.id === p.id)) : [];
-    nextChunk.current += 2;
-    if (fresh.length === 0) setExhausted(true);
-    else setQueue((q) => [...q, ...fresh.filter((p) => !q.some((x) => x.id === p.id))]);
+    setNoMore(null);
+    try {
+      const more = await withTimeout(
+        moreRunPuzzles(mode, weaknessKeys, nextChunk.current, current.map((p) => p.id)), LOAD_TIMEOUT_MS);
+      if (!more.ok) {
+        setNoMore(more.message);
+        return;
+      }
+      const fresh = more.value.filter((p) => !current.some((x) => x.id === p.id));
+      nextChunk.current += 2;
+      if (fresh.length === 0) setNoMore("You've run out of puzzles for now.");
+      else setQueue((q) => [...q, ...fresh.filter((p) => !q.some((x) => x.id === p.id))]);
+    } catch {
+      setNoMore("Couldn't load more puzzles.");
+    } finally {
+      fetching.current = false;
+    }
   }
 
   // Ran past the end of the queue and nothing more is coming.
   useEffect(() => {
-    if (phase === "playing" && !puzzle && exhausted) queueMicrotask(() => end("You've run out of puzzles for now."));
-  }, [phase, puzzle, exhausted, end]);
+    if (phase === "playing" && !puzzle && noMore) queueMicrotask(() => end(noMore));
+  }, [phase, puzzle, noMore, end]);
 
   function onFinish(r: PuzzleResult) {
     if (phase !== "playing") return;
@@ -97,7 +110,7 @@ export function Run({ mode, profileKey, weaknessKeys, initial, rushMs, lives, in
         solved: r.solved, solveMs: r.solveMs, wrongMoves: r.wrongMoves, revealed: false,
       });
       if (saved.ok) sessionId.current = saved.value.sessionId;
-    });
+    }).catch(() => {}); // one lost save mustn't stop the later ones
     setDone((d) => [...d, { puzzle: p, correct: r.correct }]);
     let over = false;
     if (!r.correct) {

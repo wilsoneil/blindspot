@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import type { AttemptOutcome } from "@/lib/training/attempts";
 import { attemptRef, type ClientPuzzle } from "@/lib/training/client-puzzle";
+import { LOAD_TIMEOUT_MS, withTimeout } from "@/lib/with-timeout";
 import { morePuzzles, saveAttempt } from "../actions";
 import { AnalysisBoard } from "../analysis-board";
 import { PuzzleBoard, type PuzzleResult } from "../puzzle-board";
@@ -35,7 +36,9 @@ export function Drill({ weaknessKey, profileKey, initial, engineDefault }: {
   const [outcome, setOutcome] = useState<AttemptOutcome | null>(null);
   const [result, setResult] = useState<PuzzleResult | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  // How the last request for more puzzles went; shown only once the queue runs out.
+  const [more, setMore] = useState<{ kind: "loading" | "done" } | { kind: "failed"; message: string }>({ kind: "done" });
+  const fetching = useRef(false);
   const [analysing, setAnalysing] = useState(false);
   // Once the analysis has been opened the answer is known: no "Try again" for that puzzle.
   // A missed puzzle still comes back later through the review queue.
@@ -44,26 +47,42 @@ export function Drill({ weaknessKey, profileKey, initial, engineDefault }: {
   const seen = useRef(new Set(initial.map((p) => p.id)));
   const puzzle = queue[index];
 
+  /** Fetches more puzzles. Always ends in "done" or "failed", so the page can't wait for ever. */
+  async function topUp() {
+    if (fetching.current) return;
+    fetching.current = true;
+    setMore({ kind: "loading" });
+    try {
+      const got = await withTimeout(morePuzzles(weaknessKey, [...seen.current]), LOAD_TIMEOUT_MS);
+      if (got.ok) {
+        const fresh = got.value.filter((p) => !seen.current.has(p.id));
+        for (const p of fresh) seen.current.add(p.id);
+        setQueue((q) => [...q, ...fresh]);
+        setMore({ kind: "done" });
+      } else {
+        setMore({ kind: "failed", message: got.message });
+      }
+    } catch {
+      setMore({ kind: "failed", message: "Couldn't load more puzzles." });
+    } finally {
+      fetching.current = false;
+    }
+  }
+
   async function onFinish(r: PuzzleResult) {
     setResult(r);
-    const saved = await saveAttempt({
+    const saving = saveAttempt({
       ...attemptRef(puzzle), sessionId: sessionId.current, mode: "drill", profileKey, weaknessKey,
       solved: r.solved, solveMs: r.solveMs, wrongMoves: r.wrongMoves, revealed: r.revealed,
-    });
+    }).catch(() => ({ ok: false as const, message: "Couldn't save this attempt." }));
+    // Keep a few puzzles ahead, whether or not the save works.
+    if (queue.length - index <= 2) void topUp();
+    const saved = await saving;
     if (saved.ok) {
       sessionId.current = saved.value.sessionId;
       setOutcome(saved.value);
     } else {
       setMessage(saved.message);
-    }
-    // Keep a few puzzles ahead.
-    if (queue.length - index <= 2) {
-      const more = await morePuzzles(weaknessKey, [...seen.current]);
-      if (more.ok) {
-        const fresh = more.value.filter((p) => !seen.current.has(p.id));
-        for (const p of fresh) seen.current.add(p.id);
-        setQueue((q) => [...q, ...fresh]);
-      }
     }
   }
 
@@ -77,12 +96,20 @@ export function Drill({ weaknessKey, profileKey, initial, engineDefault }: {
 
   function next() {
     reset();
-    setLoading(index + 1 >= queue.length);
     setIndex((i) => i + 1);
   }
 
   if (!puzzle) {
-    return <p className="muted">{loading ? "Loading more puzzles…" : "No more unseen puzzles right now."}</p>;
+    if (more.kind === "failed") {
+      return (
+        <div className="save-bar" style={{ margin: "0.5rem 0 1rem" }}>
+          {/* A reload rather than another request: requests queue behind one that is stuck. */}
+          <button type="button" className="button" onClick={() => window.location.reload()}>Try again</button>
+          <span className="small message-error">{more.message}</span>
+        </div>
+      );
+    }
+    return <p className="muted">{more.kind === "loading" ? "Loading more puzzles…" : "No more unseen puzzles right now."}</p>;
   }
 
   return (
